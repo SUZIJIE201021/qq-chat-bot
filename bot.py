@@ -13,6 +13,7 @@
 - AI_MODEL        模型名，默认 glm-4.7-flash（免费）
 """
 
+import asyncio
 import os
 import re
 from collections import defaultdict, deque
@@ -47,15 +48,29 @@ async def ask_ai(session_id: str, user_text: str) -> str:
     messages.extend(history[session_id])
     messages.append({"role": "user", "content": user_text})
 
+    # 主模型繁忙（429）时自动重试，并切换到另一个免费模型兜底
+    models = [AI_MODEL, "glm-4-flash-250414"]
+    last_error = None
+    reply = None
     async with httpx.AsyncClient(timeout=60) as client:
-        resp = await client.post(
-            AI_URL,
-            headers={"Authorization": f"Bearer {ZHIPU_API_KEY}"},
-            json={"model": AI_MODEL, "messages": messages},
-        )
-        if resp.status_code != 200:
-            raise RuntimeError(f"智谱返回 {resp.status_code}: {resp.text[:300]}")
-        reply = resp.json()["choices"][0]["message"]["content"].strip()
+        for model in models:
+            for attempt in range(3):
+                resp = await client.post(
+                    AI_URL,
+                    headers={"Authorization": f"Bearer {ZHIPU_API_KEY}"},
+                    json={"model": model, "messages": messages},
+                )
+                if resp.status_code == 200:
+                    reply = resp.json()["choices"][0]["message"]["content"].strip()
+                    break
+                last_error = f"智谱返回 {resp.status_code}: {resp.text[:300]}"
+                if resp.status_code != 429:
+                    break
+                await asyncio.sleep(2 * (attempt + 1))
+            if reply:
+                break
+    if not reply:
+        raise RuntimeError(last_error or "智谱无响应")
 
     history[session_id].append({"role": "user", "content": user_text})
     history[session_id].append({"role": "assistant", "content": reply})
