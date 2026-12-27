@@ -1,0 +1,1 @@
+{"$schema":"https://railway.com/railway.schema.json","deploy":{"restartPolicyMaxRetries":10,"restartPolicyType":"ON_FAILURE","startCommand":"python bot.py"}}
