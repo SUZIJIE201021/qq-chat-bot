@@ -23,7 +23,7 @@ from botpy.message import C2CMessage, GroupMessage
 
 QQ_APPID = os.environ["QQ_APPID"]
 QQ_APPSECRET = os.environ["QQ_APPSECRET"]
-ZHIPU_API_KEY = os.environ.get("ZHIPU_API_KEY") or os.environ["ZAI_API_KEY"]
+ZHIPU_API_KEY = (os.environ.get("ZHIPU_API_KEY") or os.environ["ZAI_API_KEY"]).strip()
 AI_MODEL = os.environ.get("AI_MODEL", "glm-4.7-flash")
 BOT_PERSONA = os.environ.get(
     "BOT_PERSONA",
@@ -53,7 +53,8 @@ async def ask_ai(session_id: str, user_text: str) -> str:
             headers={"Authorization": f"Bearer {ZHIPU_API_KEY}"},
             json={"model": AI_MODEL, "messages": messages},
         )
-        resp.raise_for_status()
+        if resp.status_code != 200:
+            raise RuntimeError(f"智谱返回 {resp.status_code}: {resp.text[:300]}")
         reply = resp.json()["choices"][0]["message"]["content"].strip()
 
     history[session_id].append({"role": "user", "content": user_text})
